@@ -18,6 +18,7 @@ A simple visualizor for 3d.
 - Image_Painter
 
 ### Third-party repositories
+- glad+khr (bundled in Slam_Utility/3rd_libraries)
 - glfw3（`sudo apt install libglfw3-dev`）
 - Eigen3 (>= 3.3.7)（`sudo apt install libeigen3-dev`）
 

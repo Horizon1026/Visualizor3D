@@ -33,14 +33,13 @@ if( NOT TARGET lib_image_painter )
 endif()
 
 # Add dependence for visualizor.
-if( NOT TARGET lib_visualize_base_glad_khr )
-    add_subdirectory( ../3rd_libraries/glad+khr ${PROJECT_SOURCE_DIR}/build/lib_visualize_base_glad_khr )
+if( NOT TARGET lib_glad_khr )
+    add_subdirectory( ${SLAM_UTILITY_PATH}/3rd_libraries/glad+khr ${CMAKE_CURRENT_BINARY_DIR}/lib_glad_khr )
 endif()
 
 add_library( lib_3d_visualizor ${AUX_SRC_3D_VISUALIZOR} )
 target_include_directories( lib_3d_visualizor PUBLIC
     .
-    ../3rd_libraries/glad+khr
 )
 target_link_libraries( lib_3d_visualizor
     lib_slam_utility_basic_type
@@ -52,21 +51,5 @@ target_link_libraries( lib_3d_visualizor
     lib_image
     lib_3d_gaussian
     lib_image_painter
-    lib_visualize_base_glad_khr
+    lib_glad_khr
 )
-
-# Check compile environment. If environment is windows, add additional dependence.
-if ( "${COMPILE_ENV}" STREQUAL "windows" )
-    # If environment is windows, add special dependence.
-    target_include_directories( lib_3d_visualizor PUBLIC
-        "E:/glfw-3.3.8.bin.WIN64/include"
-    )
-    target_link_libraries( lib_3d_visualizor
-        "E:/glfw-3.3.8.bin.WIN64/lib-mingw-w64/glfw3.dll"
-    )
-else()
-    # If environment is linux, add special dependence.
-    target_link_libraries( lib_3d_visualizor
-        -lglfw
-    )
-endif()
