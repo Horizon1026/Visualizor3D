@@ -4,6 +4,7 @@
 #include "slam_log_reporter.h"
 #include "slam_memory.h"
 #include "slam_operations.h"
+#include "visualizor_glfw.h"
 
 namespace slam_visualizor {
 
@@ -43,10 +44,16 @@ Visualizor3D &Visualizor3D::GetInstance() {
     return instance;
 }
 
-Visualizor3D::~Visualizor3D() {
-    // Clear all windows and recovery resources.
-    Visualizor3D::windows_.clear();
-    glfwTerminate();
+void Visualizor3D::Shutdown() {
+    for (auto &[title, window]: windows_) {
+        glfwMakeContextCurrent(window.glfw_window);
+        if (window.image_texture) {
+            glDeleteTextures(1, &window.image_texture);
+        }
+        ReleaseGpuResources(window);
+        glfw_support::DestroyWindow(window.glfw_window);
+    }
+    windows_.clear();
 }
 
 void Visualizor3D::ErrorCallback(int32_t error, const char *description) { ReportError("[Visualizor3D] Error detected :" << description); }
@@ -154,29 +161,27 @@ void Visualizor3D::CursorPosCallback(GLFWwindow *window, double xpos, double ypo
     }
 }
 
-VisualizorWindow3D *Visualizor3D::GetWindowPointer(const std::string &title, int32_t width, int32_t height) {
-    auto item = Visualizor3D::windows_.find(title);
-    if (item == Visualizor3D::windows_.end()) {
-        // If window with selected title is not found, create a new window.
-        auto iter = Visualizor3D::windows_.insert(std::make_pair(title, VisualizorWindow3D()));
-
-        // Each window owns an independent context and a complete set of renderer
-        // resources. This mirrors Binary_Data_Viewer's single-context ownership and
-        // avoids cross-context visibility/synchronization hazards for streaming VBOs.
-        iter.first->second.glfw_window = glfwCreateWindow(width, height, title.c_str(), nullptr, nullptr);
-
-        // If insert failed, clear it.
-        if (iter.first->second.glfw_window == nullptr) {
-            Visualizor3D::windows_.erase(title);
-            return nullptr;
-        }
-        return &(iter.first->second);
-    } else {
-        // Resize window size.
-        glfwSetWindowSize(item->second.glfw_window, width, height);
-        // Return the exist window.
-        return &(item->second);
+VisualizorWindow3D *Visualizor3D::GetWindowPointer(const std::string &title, int32_t width, int32_t height, bool resizable, bool gpu) {
+    auto item = windows_.find(title);
+    if (item != windows_.end()) {
+        auto *handle = item->second.glfw_window;
+        glfwSetWindowSize(handle, width, height);
+        glfwMakeContextCurrent(handle);
+        glfwSetWindowShouldClose(handle, GLFW_FALSE);
+        return &item->second;
     }
+
+    auto *handle = glfw_support::CreateWindow(title.c_str(), width, height, resizable, gpu, ErrorCallback, windows_.empty() ? Shutdown : nullptr);
+    if (!handle) {
+        ReportError("[Visualizor3D] Failed to create window " << title);
+        return nullptr;
+    }
+    glfwSetKeyCallback(handle, KeyboardCallback);
+    glfwSetScrollCallback(handle, ScrollCallback);
+    glfwSetMouseButtonCallback(handle, MouseButtonCallback);
+    glfwSetCursorPosCallback(handle, CursorPosCallback);
+    auto iter = windows_.emplace(title, VisualizorWindow3D {handle, 0});
+    return &iter.first->second;
 }
 
 void Visualizor3D::Clear() {

@@ -194,16 +194,12 @@ namespace {
     bool EnsureSceneResources(VisualizorWindow3D &window) {
         if (window.scene_program == 0) {
             window.scene_program = CreateProgram(kSceneVertexShader, kSceneFragmentShader, {"a_pos", "a_color", "a_radius", "a_alpha"});
-            if (window.scene_program == 0) {
-                return false;
-            }
+            RETURN_FALSE_IF(window.scene_program == 0);
             glGenBuffers(1, &window.scene_vbo);
         }
         if (window.oit_composite_program == 0) {
             window.oit_composite_program = CreateProgram(kOitCompositeVertexShader, kOitCompositeFragmentShader);
-            if (window.oit_composite_program == 0) {
-                return false;
-            }
+            RETURN_FALSE_IF(window.oit_composite_program == 0);
             glUseProgram(window.oit_composite_program);
             glUniform1i(glGetUniformLocation(window.oit_composite_program, "u_accum"), 0);
             glUseProgram(0);
@@ -229,9 +225,7 @@ namespace {
     }
 
     bool EnsureFbo(VisualizorWindow3D &window, const int32_t width, const int32_t height) {
-        if (window.fbo != 0 && window.oit_fbo != 0 && window.fbo_width == width && window.fbo_height == height) {
-            return true;
-        }
+        RETURN_TRUE_IF(window.fbo != 0 && window.oit_fbo != 0 && window.fbo_width == width && window.fbo_height == height);
 
         DestroyRenderTargets(window);
 
@@ -278,9 +272,7 @@ namespace {
     bool EnsureTextResources(VisualizorWindow3D &window) {
         if (window.text_program == 0) {
             window.text_program = CreateProgram(kTextVertexShader, kTextFragmentShader, {"a_pos", "a_uv"});
-            if (window.text_program == 0) {
-                return false;
-            }
+            RETURN_FALSE_IF(window.text_program == 0);
             glGenBuffers(1, &window.text_vbo);
 
             glGenTextures(1, &window.text_texture);
@@ -336,16 +328,12 @@ namespace {
     }
 
     std::vector<GpuVertex> &VertexBucket(SceneVertexData &scene, const bool is_point, const float alpha) {
-        if (alpha >= 1.0f) {
-            return is_point ? scene.opaque_points : scene.opaque_lines;
-        }
+        RETURN_VALUE_IF(alpha >= 1.0f, is_point ? scene.opaque_points : scene.opaque_lines);
         return is_point ? scene.translucent_points : scene.translucent_lines;
     }
 
     bool IsRenderablePosition(const Vec3 &p_w) {
-        if (!p_w.allFinite()) {
-            return false;
-        }
+        RETURN_FALSE_IF(!p_w.allFinite());
         const float squared_distance = (p_w - Visualizor3D::camera_view().p_wc).squaredNorm();
         return std::isfinite(squared_distance) && squared_distance <= kMaxRenderableDistance * kMaxRenderableDistance;
     }
@@ -364,27 +352,21 @@ namespace {
     }
 
     void AddPoint(SceneVertexData &scene, const Vec3 &p_w, const RgbPixel &color, const float radius, const float alpha) {
-        if (!IsRenderablePosition(p_w) || !IsRenderableStyle(alpha) || !std::isfinite(radius) || radius <= 0.0f) {
-            return;
-        }
+        RETURN_IF(!IsRenderablePosition(p_w) || !IsRenderableStyle(alpha) || !std::isfinite(radius) || radius <= 0.0f);
         PushVertex(scene, VertexBucket(scene, true, alpha), p_w, color, radius, alpha);
     }
 
     void AddLine(SceneVertexData &scene, const Vec3 &p_w_a, const Vec3 &p_w_b, const RgbPixel &color, const float alpha) {
         // Validate the complete primitive before pushing either endpoint. Skipping only
         // one endpoint would shift every later GL_LINES pair and create long stray lines.
-        if (!IsRenderablePosition(p_w_a) || !IsRenderablePosition(p_w_b) || !IsRenderableStyle(alpha)) {
-            return;
-        }
+        RETURN_IF(!IsRenderablePosition(p_w_a) || !IsRenderablePosition(p_w_b) || !IsRenderableStyle(alpha));
         auto &bucket = VertexBucket(scene, false, alpha);
         PushVertex(scene, bucket, p_w_a, color, 0.0f, alpha);
         PushVertex(scene, bucket, p_w_b, color, 0.0f, alpha);
     }
 
     bool ClipSegmentAtNearPlane(Vec3 &p_c_a, Vec3 &p_c_b) {
-        if (p_c_a.z() < kMinValidViewDepth && p_c_b.z() < kMinValidViewDepth) {
-            return false;
-        }
+        RETURN_FALSE_IF(p_c_a.z() < kMinValidViewDepth && p_c_b.z() < kMinValidViewDepth);
         if (p_c_a.z() < kMinValidViewDepth || p_c_b.z() < kMinValidViewDepth) {
             const float w = (p_c_a.z() - kMinValidViewDepth) / (p_c_a.z() - p_c_b.z());
             const Vec3 p_c_mid = w * p_c_b + (1.0f - w) * p_c_a;
@@ -398,25 +380,17 @@ namespace {
     }
 
     void AddDashedLine(SceneVertexData &scene, const DashedLineType &line, const CameraView &cam) {
-        if (!IsRenderablePosition(line.p_w_i) || !IsRenderablePosition(line.p_w_j) || !IsRenderableStyle(line.alpha)) {
-            return;
-        }
+        RETURN_IF(!IsRenderablePosition(line.p_w_i) || !IsRenderablePosition(line.p_w_j) || !IsRenderableStyle(line.alpha));
         Vec3 p_c_a = cam.q_wc.inverse() * (line.p_w_i - cam.p_wc);
         Vec3 p_c_b = cam.q_wc.inverse() * (line.p_w_j - cam.p_wc);
-        if (!p_c_a.allFinite() || !p_c_b.allFinite()) {
-            return;
-        }
-        if (!ClipSegmentAtNearPlane(p_c_a, p_c_b)) {
-            return;
-        }
+        RETURN_IF(!p_c_a.allFinite() || !p_c_b.allFinite());
+        RETURN_IF(!ClipSegmentAtNearPlane(p_c_a, p_c_b));
 
         // Estimate how many dots should be sampled by the projected pixel length.
         const Vec2 pixel_uv_a = Vec2(p_c_a.x() / p_c_a.z() * cam.fx + cam.cx, p_c_a.y() / p_c_a.z() * cam.fy + cam.cy);
         const Vec2 pixel_uv_b = Vec2(p_c_b.x() / p_c_b.z() * cam.fx + cam.cx, p_c_b.y() / p_c_b.z() * cam.fy + cam.cy);
         const float pixel_len = (pixel_uv_b - pixel_uv_a).norm();
-        if (!std::isfinite(pixel_len)) {
-            return;
-        }
+        RETURN_IF(!std::isfinite(pixel_len));
         const int32_t sample_cnt = std::max(2, std::min(100000, static_cast<int32_t>(pixel_len / std::max(1, line.dot_step))));
 
         const Vec3 p_w_a = cam.q_wc * p_c_a + cam.p_wc;
@@ -513,7 +487,7 @@ namespace {
         const uint32_t point_hint =
             Visualizor3D::points().size() + Visualizor3D::dashed_lines().size() * 16 + Visualizor3D::poses().size() + Visualizor3D::camera_poses().size();
         const uint32_t line_hint = Visualizor3D::lines().size() * 2 + Visualizor3D::poses().size() * 6 + Visualizor3D::camera_poses().size() * 16 +
-                                 Visualizor3D::ellipses().size() * 64;
+                                   Visualizor3D::ellipses().size() * 64;
         scene.opaque_points.reserve(point_hint);
         scene.translucent_points.reserve(point_hint);
         scene.opaque_lines.reserve(line_hint);
@@ -677,50 +651,30 @@ namespace {
 
 }  // namespace
 
+void Visualizor3D::ReleaseGpuResources(VisualizorWindow3D &window) {
+    RETURN_IF(!window.scene_program);
+    glUseProgram(0);
+    DestroyRenderTargets(window);
+    glDeleteTextures(1, &window.text_texture);
+    const GLuint arrays[] = {window.scene_vao, window.text_vao};
+    const GLuint buffers[] = {window.scene_vbo, window.text_vbo};
+    glDeleteVertexArrays(2, arrays);
+    glDeleteBuffers(2, buffers);
+    for (GLuint program: {window.scene_program, window.oit_composite_program, window.text_program}) {
+        if (program) {
+            glDeleteProgram(program);
+        }
+    }
+}
+
 void Visualizor3D::RefreshByGpu(const std::string &window_title, const int32_t delay_ms) {
     const int32_t image_rows = static_cast<int32_t>(camera_view_.cy) * 2;
     const int32_t image_cols = static_cast<int32_t>(camera_view_.cx) * 2;
 
-    const bool is_new_window = windows_.find(window_title) == windows_.end();
-    if (is_new_window) {
-        glfwSetErrorCallback(Visualizor3D::ErrorCallback);
-        if (!glfwInit()) {
-            ReportError("[Visualizor3D] RefreshByGpu() glfw initialize failed.");
-            return;
-        }
-        glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-        // Match Binary_Data_Viewer's GL/GLSL generation. A compatibility profile is
-        // required here because ShowTextureInCurrentWindow still uses a fixed-function
-        // fullscreen quad after the programmable scene pass.
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
-    }
+    auto *window = GetWindowPointer(window_title, image_cols, image_rows, false, true);
+    RETURN_IF(!window);
 
-    VisualizorWindow3D *window = GetWindowPointer(window_title, image_cols, image_rows);
-    if (window == nullptr) {
-        return;
-    }
-    glfwMakeContextCurrent(window->glfw_window);
-    if (is_new_window) {
-        if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
-            ReportError("[Visualizor3D] RefreshByGpu() failed to load OpenGL functions.");
-            return;
-        }
-        glfwSwapInterval(0);
-        glfwShowWindow(window->glfw_window);
-
-        glfwSetKeyCallback(window->glfw_window, Visualizor3D::KeyboardCallback);
-        glfwSetScrollCallback(window->glfw_window, Visualizor3D::ScrollCallback);
-        glfwSetMouseButtonCallback(window->glfw_window, Visualizor3D::MouseButtonCallback);
-        glfwSetCursorPosCallback(window->glfw_window, Visualizor3D::CursorPosCallback);
-    } else {
-        glfwSetWindowShouldClose(window->glfw_window, GLFW_FALSE);
-    }
-
-    if (!EnsureGpuResources(*window, image_cols, image_rows)) {
-        return;
-    }
+    RETURN_IF(!EnsureGpuResources(*window, image_cols, image_rows));
 
     // Render the whole scene into this window's own offscreen framebuffer.
     RenderSceneToFbo(*window, image_cols, image_rows);

@@ -19,44 +19,10 @@ bool Visualizor3D::ShowImage(const std::string &window_title, const T &image, bo
         return false;
     }
 
-    auto item = Visualizor3D::windows_.find(window_title);
-    if (item == Visualizor3D::windows_.end()) {
-        // New window. Create a new window and a new texture.
-        glfwSetErrorCallback(Visualizor3D::ErrorCallback);
-
-        if (!glfwInit()) {
-            ReportError("[Visualizor3D] GLFW initialize failed.");
-            return false;
-        }
-
-        if (resizable) {
-            glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-        } else {
-            glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-        }
-
-        VisualizorWindow3D *window = GetWindowPointer(window_title, image.cols(), image.rows());
-        glfwMakeContextCurrent(window->glfw_window);
-
-        gladLoadGLLoader((GLADloadproc)glfwGetProcAddress);
-        glfwSwapInterval(0);
-        glfwShowWindow(window->glfw_window);
-
-        glfwSetKeyCallback(window->glfw_window, Visualizor3D::KeyboardCallback);
-        glfwSetScrollCallback(window->glfw_window, Visualizor3D::ScrollCallback);
-        glfwSetMouseButtonCallback(window->glfw_window, Visualizor3D::MouseButtonCallback);
-        glfwSetCursorPosCallback(window->glfw_window, Visualizor3D::CursorPosCallback);
-
-        Visualizor3D::CreateTextureByImage<T>(image, window->texture_id);
-
-    } else {
-        // Exist window. Only change its texture.
-        VisualizorWindow3D *window = GetWindowPointer(window_title, image.cols(), image.rows());
-        glfwMakeContextCurrent(window->glfw_window);
-        glfwSetWindowShouldClose(window->glfw_window, GLFW_FALSE);
-        Visualizor3D::CreateTextureByImage<T>(image, window->texture_id);
-    }
-
+    auto *window = GetWindowPointer(window_title, image.cols(), image.rows(), resizable, false);
+    RETURN_FALSE_IF(!window);
+    CreateTextureByImage(image, window->image_texture);
+    window->texture_id = window->image_texture;
     return true;
 }
 
@@ -101,16 +67,13 @@ void Visualizor3D::WaitKey(int32_t delay_ms) {
         BREAK_IF(Visualizor3D::some_key_pressed_);
     }
 
-    // Resource recovery is in Destructor Function.
     Visualizor3D::some_key_pressed_ = false;
 }
 
 bool Visualizor3D::ShouldQuit() {
     for (const auto &item: Visualizor3D::windows_) {
         const auto &window = item.second;
-        if (glfwWindowShouldClose(window.glfw_window)) {
-            return true;
-        }
+        RETURN_TRUE_IF(glfwWindowShouldClose(window.glfw_window));
     }
     return false;
 }

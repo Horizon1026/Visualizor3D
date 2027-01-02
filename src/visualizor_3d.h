@@ -68,7 +68,8 @@ struct CameraPoseType {
 /* Definition of window. */
 struct VisualizorWindow3D {
     GLFWwindow *glfw_window = nullptr;
-    GLuint texture_id = 0;
+    GLuint texture_id = 0;  // Non-owning selection of image_texture or color_texture.
+    GLuint image_texture = 0;
     // Keep the complete GPU renderer per window/context. Sharing mutable buffers
     // between GLFW contexts caused intermittent primitive corruption.
     GLuint scene_program = 0;
@@ -94,7 +95,7 @@ struct VisualizorWindow3D {
 class Visualizor3D {
 
 public:
-    virtual ~Visualizor3D();
+    virtual ~Visualizor3D() = default;
     static Visualizor3D &GetInstance();
 
     // Render all basic items.
@@ -143,7 +144,9 @@ private:
     static void CursorPosCallback(GLFWwindow *window, double xpos, double ypos);
 
     // Inner supports.
-    static VisualizorWindow3D *GetWindowPointer(const std::string &title, int32_t width, int32_t height);
+    static VisualizorWindow3D *GetWindowPointer(const std::string &title, int32_t width, int32_t height, bool resizable, bool gpu);
+    static void Shutdown();
+    static void ReleaseGpuResources(VisualizorWindow3D &window);
     template <typename T>
     static void PreprocessImage(const T &image, uint8_t *buff);
     template <typename T>
